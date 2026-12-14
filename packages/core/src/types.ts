@@ -80,3 +80,84 @@ export interface BM25Index {
   };
 }
 
+export interface ScannedSkillNode extends SkillNode {
+  sourceRoot?: string;
+  folderName?: string;
+  estimatedTokens?: number;
+  tier?: 'hot' | 'cold';
+}
+
+export interface DuplicateSkillEntry {
+  id: string;
+  primaryPath: string;
+  duplicatePaths: string[];
+}
+
+export interface ScanResult {
+  skills: ScannedSkillNode[];
+  duplicates: DuplicateSkillEntry[];
+  scannedDirs: string[];
+  scannedAt: string;
+}
+
+export interface FindMatch {
+  id: string;
+  name: string;
+  domain: string;
+  tier: 'hot' | 'cold';
+  score: number;
+  path: string;
+  summary: string;
+}
+
+export interface FindResult {
+  query: string;
+  totalIndexed: number;
+  executionTimeMs: number;
+  matches: FindMatch[];
+  availableDomains: string[];
+}
+
+export interface SkillUsageEntry {
+  id: string;
+  name: string;
+  domain: string;
+  path: string;
+  sourceRoot: string;
+  sessions: number;
+  reads: number;
+  lastUsed: string;
+  sources: string[];
+  estimatedTokens: number;
+}
+
+export interface UsageStatsReport {
+  generatedAt: string;
+  scannedCount: number;
+  usedCount: number;
+  unusedCount: number;
+  totalConversations: number;
+  recentTurn1MedianTokens: number | null;
+  recentTurn1AvgTokens: number | null;
+  topUsed: SkillUsageEntry[];
+  unusedByRoot: Record<string, number>;
+  unusedSkills: SkillUsageEntry[];
+  duplicates: DuplicateSkillEntry[];
+}
+
+export interface SyncPlan {
+  hotSkills: SkillUsageEntry[];
+  coldSkills: SkillUsageEntry[];
+  duplicateExcludes: string[];
+  claudeIncludeOnly: string[];
+  metaSkillPath: string;
+  metaSkillContent: string;
+  metaSkillTokens: number;
+  currentSkillTokens: number;
+  projectedSkillTokens: number;
+  savedTokens: number;
+  antigravitySkillsJsonPath: string;
+  applied: boolean;
+  backupPath?: string;
+}
+

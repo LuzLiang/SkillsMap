@@ -55,7 +55,7 @@ describe('E2E Test Harness Sanity Check', () => {
 
   it('should successfully run the actual compiled CLI to get the version', async () => {
     const result = await runCli(['--version']);
-    expect(result.stdout.trim()).toBe('0.1.0');
+    expect(result.stdout.trim()).toBe('0.2.0');
     expect(result.exitCode).toBe(0);
   });
 });

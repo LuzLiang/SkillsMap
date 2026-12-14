@@ -327,4 +327,118 @@ describe('CLI Commands In-Process Tests', () => {
     expect(lastExitCode).toBe(11);
     expect(errors.join('\n')).toContain('Configuration file already exists');
   });
+
+  it('should run scan, find, stats, and sync commands safely in isolated home', async () => {
+    const mockHome = fs.mkdtempSync(path.join(os.tmpdir(), 'skillsmap-cli-home-'));
+    const backupHome = process.env.SKILLSMAP_HOME;
+    process.env.SKILLSMAP_HOME = mockHome;
+
+    try {
+      const claudeSkills = path.join(mockHome, '.claude', 'skills');
+      const cfgDir = path.join(mockHome, '.gemini', 'config');
+      const convDir = path.join(mockHome, '.gemini', 'antigravity', 'brain', 'c1', '.system_generated', 'logs');
+      fs.mkdirSync(path.join(claudeSkills, 'reels-cut'), { recursive: true });
+      fs.mkdirSync(path.join(claudeSkills, 'cold-worker'), { recursive: true });
+      fs.mkdirSync(cfgDir, { recursive: true });
+      fs.mkdirSync(convDir, { recursive: true });
+
+      const reelsSkillPath = path.join(claudeSkills, 'reels-cut', 'SKILL.md');
+      fs.writeFileSync(
+        reelsSkillPath,
+        '---\nname: reels-cut\ndescription: 视频剪辑与字幕生成工具\n---\n',
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(claudeSkills, 'cold-worker', 'SKILL.md'),
+        '---\nname: cold-worker\ndescription: Cloudflare Workers deployment helper\n---\n',
+        'utf8'
+      );
+
+      const originalSkillsJson = JSON.stringify({ entries: [{ path: claudeSkills }] }, null, 2);
+      const skillsJsonPath = path.join(cfgDir, 'skills.json');
+      fs.writeFileSync(skillsJsonPath, originalSkillsJson, 'utf8');
+
+      fs.writeFileSync(
+        path.join(convDir, 'transcript.jsonl'),
+        JSON.stringify({
+          type: 'PLANNER_RESPONSE',
+          created_at: new Date().toISOString(),
+          input_tokens: 20000,
+          tool_calls: [{ name: 'read_file', args: { Path: reelsSkillPath } }]
+        }),
+        'utf8'
+      );
+
+      // 1. find BEFORE scan (auto-scans missing catalog!)
+      logs = [];
+      await runCli(['find', '视频剪辑']);
+      expect(logs.join('\n')).toContain('reels-cut');
+      expect(lastExitCode).toBeNull();
+
+      // 2. scan (text & json)
+      logs = [];
+      await runCli(['scan']);
+      expect(logs.join('\n')).toContain('Scanned 2 SKILL.md files');
+      expect(lastExitCode).toBeNull();
+
+      logs = [];
+      await runCli(['scan', '--json', '--dir', claudeSkills]);
+      expect(JSON.parse(logs.join('\n')).skills).toHaveLength(2);
+
+      // 3. find with -c config & adjacent skillsmap.index.json
+      logs = [];
+      await runCli(['find', 'cloudflare', '--format', 'json', '-c', path.join(tempStoreDir, 'skillsmap.json')]);
+      expect(JSON.parse(logs.join('\n')).matches[0].id).toBe('cold-worker');
+
+      // 4. stats (text & json with --days)
+      logs = [];
+      await runCli(['stats', '--top', '5']);
+      expect(logs.join('\n')).toContain('Used: 1 | Never used (0x): 1');
+
+      logs = [];
+      await runCli(['stats', '--days', '30', '--json']);
+      expect(JSON.parse(logs.join('\n')).usedCount).toBe(1);
+
+      // 5. sync dry-run (text & json)
+      logs = [];
+      await runCli(['sync']);
+      expect(logs.join('\n')).toContain('[DRY-RUN PREVIEW]');
+      expect(fs.readFileSync(skillsJsonPath, 'utf8')).toBe(originalSkillsJson);
+
+      logs = [];
+      await runCli(['sync', '--json', '--extra-hot', 'cold-worker']);
+      expect(JSON.parse(logs.join('\n')).hotSkills.some((h: { id: string }) => h.id === 'cold-worker')).toBe(true);
+
+      // 5. sync --apply
+      logs = [];
+      await runCli(['sync', '--apply']);
+      expect(logs.join('\n')).toContain('[APPLIED]');
+      expect(JSON.parse(fs.readFileSync(skillsJsonPath, 'utf8')).entries[0].include_only).toEqual(['reels-cut']);
+      expect(fs.existsSync(path.join(mockHome, '.agents', 'skills', 'skillsmap', 'SKILL.md'))).toBe(true);
+
+      // 6. find with --cold-only after sync
+      logs = [];
+      await runCli(['find', 'cloudflare', '--cold-only']);
+      expect(logs.join('\n')).toContain('cold-worker [cold');
+
+      // 7. sync --restore
+      logs = [];
+      await runCli(['sync', '--restore']);
+      expect(logs.join('\n')).toContain('Restored');
+      expect(fs.readFileSync(skillsJsonPath, 'utf8')).toBe(originalSkillsJson);
+
+      logs = [];
+      await runCli(['sync', '--restore', '--json']);
+      expect(JSON.parse(logs.join('\n')).restored).toBe(true);
+    } finally {
+      if (backupHome !== undefined) {
+        process.env.SKILLSMAP_HOME = backupHome;
+      } else {
+        delete process.env.SKILLSMAP_HOME;
+      }
+      if (fs.existsSync(mockHome)) {
+        fs.rmSync(mockHome, { recursive: true, force: true });
+      }
+    }
+  });
 });

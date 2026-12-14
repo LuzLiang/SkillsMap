@@ -213,8 +213,13 @@ export function buildBM25Index(skills: SkillNode[]): BM25Index {
   let totalLength = 0;
 
   for (const node of skills) {
-    const descriptionText = node.description || '';
-    const tokens = tokenize(descriptionText);
+    const indexableText = [
+      node.id,
+      node.name,
+      ...(node.tags || []),
+      node.description || ''
+    ].join(' ');
+    const tokens = tokenize(indexableText);
     docLengths[node.id] = tokens.length;
     totalLength += tokens.length;
 

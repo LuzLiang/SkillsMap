@@ -18,11 +18,27 @@ export const STOPWORDS = new Set([
   'yourself', 'yourselves'
 ]);
 
+export const CJK_STOPWORDS = new Set([
+  '的', '了', '在', '是', '我', '有', '和', '就', '不', '个', '也', '很', '这', '那',
+  '吗', '呢', '啊', '吧', '把', '给', '帮', '帮我', '一下', '一个', '这个', '那个',
+  '什么', '怎么', '如何', '可以', '请问', '是否'
+]);
+
+const CJK_CHAR_RE = /[\u3400-\u4dbf\u4e00-\u9fff]/;
+const MIXED_TOKEN_RE = /([a-z0-9\u00c0-\u024f]+|[\u3400-\u4dbf\u4e00-\u9fff]+)/g;
+
 export function getStoreDir(): string {
   if (process.env.SKILLSMAP_STORE_PATH) {
     return path.resolve(process.env.SKILLSMAP_STORE_PATH);
   }
-  return path.join(os.homedir(), '.skillsmap');
+  return path.join(getHomeDir(), '.skillsmap');
+}
+
+export function getHomeDir(): string {
+  if (process.env.SKILLSMAP_HOME) {
+    return path.resolve(process.env.SKILLSMAP_HOME);
+  }
+  return os.homedir();
 }
 
 /**
@@ -103,9 +119,37 @@ export async function ensureStoreInitializedAsync(customDir?: string): Promise<v
 
 export function tokenize(text: string): string[] {
   if (!text) return [];
-  return text
-    .toLowerCase()
-    .replace(/[^\sa-zA-Z0-9\u00c0-\uffff]/g, ' ')
-    .split(/\s+/)
-    .filter(token => token.length > 0 && !STOPWORDS.has(token));
+  const lower = text.toLowerCase();
+
+  if (!CJK_CHAR_RE.test(lower)) {
+    return lower
+      .replace(/[^\sa-z0-9\u00c0-\uffff]/g, ' ')
+      .split(/\s+/)
+      .filter(token => token.length > 0 && !STOPWORDS.has(token));
+  }
+
+  const tokens: string[] = [];
+  const matches = lower.match(MIXED_TOKEN_RE);
+  if (!matches) return tokens;
+
+  for (const segment of matches) {
+    if (CJK_CHAR_RE.test(segment)) {
+      if (segment.length === 1) {
+        if (!CJK_STOPWORDS.has(segment)) {
+          tokens.push(segment);
+        }
+      } else {
+        for (let i = 0; i < segment.length - 1; i++) {
+          const bigram = segment.slice(i, i + 2);
+          if (!CJK_STOPWORDS.has(bigram)) {
+            tokens.push(bigram);
+          }
+        }
+      }
+    } else if (!STOPWORDS.has(segment)) {
+      tokens.push(segment);
+    }
+  }
+
+  return tokens;
 }

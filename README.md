@@ -11,8 +11,8 @@
   <img src="https://img.shields.io/badge/TypeScript-98.9%25-3178c6?logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/Node.js-≥18-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/License-MIT-yellow" alt="MIT License">
-  <img src="https://img.shields.io/badge/Tests-94%2F94-brightgreen" alt="Tests">
-  <img src="https://img.shields.io/badge/Coverage-95%25-28a745" alt="Coverage">
+  <img src="https://img.shields.io/badge/Tests-107%2F107-brightgreen" alt="Tests">
+  <img src="https://img.shields.io/badge/Coverage-96%25-28a745" alt="Coverage">
   <img src="https://img.shields.io/badge/p50-0.89ms-blueviolet" alt="Latency">
 </p>
 
@@ -33,15 +33,17 @@
 
 ## Why SkillsMap?
 
-Your AI agent has 50 skills. Every prompt loads all 50 into context — burning tokens, wasting memory, confusing the model.
+Your AI agent has 200+ `SKILL.md` files. Loading every description into startup context burns 15,000–30,000+ tokens before the first message and hits platform context caps.
 
-| | Without SkillsMap | With SkillsMap |
+**v0.2 Agent-First Librarian Workflow:** Keep your top ~30 high-frequency **Hot** skills preloaded (0 ms latency), move unused/long-tail **Cold** skills behind **1 compact `skillsmap` Meta-Skill (~250 tokens)** with a domain catalog, and let your agent discover archived skills on demand via `skillsmap find`.
+
+| | Without SkillsMap | With SkillsMap v0.2 |
 |:---|:---|:---|
-| **Context cost** | Load all 50 skills (~12,000 tokens) | Load 1 skill (~200 tokens) |
-| **Match speed** | LLM call (~2,000ms) | Deterministic scoring (< 1ms) |
-| **Accuracy** | Model "guesses" from a long list | BM25 + regex + tag hybrid ranking |
-| **Skill management** | Manual file copying | `install` / `register` / `uninstall` CLI |
-| **Dependency tracking** | None | DAG validation with cycle detection |
+| **Startup context cost** | Load all 200+ skills (~18,000 tokens) | **~30 Hot skills + 1 Meta-Skill (~250 tokens)** |
+| **Discovery** | Manual `skill.json` wiring | **Zero-config `scan` of local `SKILL.md` dirs** |
+| **Bilingual search** | English whitespace split only | **Chinese + English tokenizer + BM25 + tag ranking** |
+| **Usage analytics** | None | **Offline `stats` from Antigravity & Claude Code logs** |
+| **Safe tiering** | Moving/deleting skill files | **Non-destructive `sync` (`include_only` + `.bak` restore)** |
 
 ---
 
@@ -113,17 +115,20 @@ Classic information retrieval scoring with incremental disk-cached index. Falls 
 # Install globally
 npm install -g @skillsmap/core
 
-# Generate a config template
-skillsmap init
+# 1. Scan local SKILL.md directories (~/.claude/skills, ~/.agents/skills, etc.)
+skillsmap scan
 
-# Register a local skill folder
-skillsmap register ./my-skills/git-helper
+# 2. Search archived & active skills in Chinese or English
+skillsmap find "cloudflare turnstile" --top 5
+skillsmap find "剪辑 视频 reels" --top 5
 
-# Or install from GitHub
-skillsmap install https://github.com/user/skill-git.git
+# 3. Inspect real skill usage frequency from local transcripts
+skillsmap stats --top 25
 
-# Route a prompt
-skillsmap route "help me rebase my git branch"
+# 4. Preview Hot/Cold tiering & Meta-Skill savings (dry-run)
+skillsmap sync
+# Apply whitelist + Meta-Skill (auto-creates .bak backup; revert with --restore)
+skillsmap sync --apply
 ```
 
 ```
@@ -141,6 +146,10 @@ skillsmap route "help me rebase my git branch"
 
 | Command | Description |
 |:---|:---|
+| `skillsmap scan [--dir <dirs...>] [--json]` | Scan local `SKILL.md` directories and build bilingual search index |
+| `skillsmap find "<query>" [--top N] [--cold-only]` | Bilingual agent-first search returning compact summaries + `SKILL.md` paths |
+| `skillsmap stats [--days N] [--top N] [--json]` | Offline usage frequency & Turn-1 token report from Antigravity/Claude logs |
+| `skillsmap sync [--apply \| --restore] [--top-hot N]` | Preview or apply Hot/Cold `include_only` tiering and generate Meta-Skill |
 | `skillsmap init` | Generate a template `skillsmap.json` with schema link |
 | `skillsmap install <git-url>` | Clone and register a skill from Git |
 | `skillsmap register <path>` | Register a local skill directory (symlink) |
@@ -295,6 +304,10 @@ SkillsMap/
 ├── packages/
 │   ├── core/                      # The published package (@skillsmap/core)
 │   │   ├── src/
+│   │   │   ├── scanner.ts         # Native SKILL.md frontmatter scanner & domain classifier
+│   │   │   ├── finder.ts          # Bilingual CJK + English agent-first search engine
+│   │   │   ├── stats.ts           # Offline Antigravity & Claude Code usage analyzer
+│   │   │   ├── sync.ts            # Hot/Cold sync planner, Meta-Skill generator & safe backup
 │   │   │   ├── router.ts          # 4-stage routing engine
 │   │   │   ├── installer.ts       # Git/local skill installer
 │   │   │   ├── registry.ts        # Registry + BM25 index builder
@@ -304,7 +317,7 @@ SkillsMap/
 │   │   │   ├── demo-skills.ts     # Built-in demo skill set
 │   │   │   └── cli.ts             # Commander-based CLI entry
 │   │   ├── skillsmap.schema.json  # JSON Schema for IDE autocompletion
-│   │   └── tests/                 # 94 tests (unit + E2E + benchmarks)
+│   │   └── tests/                 # 107 tests (unit + E2E + benchmarks)
 │   └── dashboard/                 # Telemetry cockpit (Vite + React + SVG)
 ├── .github/workflows/ci.yml       # CI: lint, build, test, bench (Node 18 & 20)
 ├── eslint.config.js               # Flat ESLint config

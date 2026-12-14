@@ -11,8 +11,8 @@
   <img src="https://img.shields.io/badge/TypeScript-98.9%25-3178c6?logo=typescript&logoColor=white" alt="TypeScript">
   <img src="https://img.shields.io/badge/Node.js-≥18-339933?logo=node.js&logoColor=white" alt="Node.js">
   <img src="https://img.shields.io/badge/License-MIT-yellow" alt="MIT License">
-  <img src="https://img.shields.io/badge/Tests-94%2F94-brightgreen" alt="Tests">
-  <img src="https://img.shields.io/badge/Coverage-95%25-28a745" alt="Coverage">
+  <img src="https://img.shields.io/badge/Tests-107%2F107-brightgreen" alt="Tests">
+  <img src="https://img.shields.io/badge/Coverage-96%25-28a745" alt="Coverage">
   <img src="https://img.shields.io/badge/p50-0.89ms-blueviolet" alt="Latency">
 </p>
 
@@ -33,15 +33,17 @@
 
 ## 为什么选择 SkillsMap？
 
-如果您的 AI Agent 拥有 50 个技能，普通的做法是在每次交互时将所有 50 个技能的说明都加载到上下文窗口中 —— 这会消耗大量 Token，浪费内存，并且容易让大模型感到困惑。
+当本地积累了 200+ 个 `SKILL.md` 时，每次开新对话全量注入描述会直接吃掉 15,000–30,000+ tokens，甚至顶穿官方预算上限把常用 Skill 挤掉线。
 
-| | 未使用 SkillsMap | 使用 SkillsMap |
+**v0.2 Agent 优先“图书管理员”工作流：** 将高频使用的约 30 个 **热库** Skill 常驻上下文（0 延迟触发），把其余 0 使用/长尾 **冷库** Skill 收敛到 **1 个约 250 tokens 的 `skillsmap` Meta-Skill** 后面，Agent 需要时毫秒级按需检索读取。
+
+| | 未使用 SkillsMap | 使用 SkillsMap v0.2 |
 |:---|:---|:---|
-| **上下文开销** | 加载所有 50 个技能 (~12,000 tokens) | **仅加载 1 个匹配技能 (~200 tokens)** |
-| **匹配速度** | 调用大模型判断 (~2,000ms) | **确定性评分过滤 (< 1ms)** |
-| **匹配精度** | 模型从冗长的列表中“猜测” | **BM25 + 正则 + 标签混合多级排序** |
-| **技能管理** | 手动复制代码和文件 | **一键命令行 `install` / `register` / `uninstall`** |
-| **依赖追踪** | 无 | **支持循环检测的 DAG 依赖图验证** |
+| **开局上下文开销** | 全量加载 200+ 技能 (~18,000 tokens) | **~30 个热库技能 + 1 个 Meta-Skill (~250 tokens)** |
+| **技能发现方式** | 手动维护 `skill.json` | **零配置自动扫描本地 `SKILL.md`** |
+| **中英双语检索** | 仅支持空格分词 | **中英双语分词 + BM25 + 标签混合打分** |
+| **使用频率统计** | 无 | **离线解析 Antigravity / Claude Code 日志出榜** |
+| **热/冷安全切换** | 手动删改目录 | **无损白名单同步（`include_only` + `.bak` 一键回滚）** |
 
 ---
 
@@ -112,17 +114,20 @@ flowchart TD
 # 全局安装 CLI 工具
 npm install -g @skillsmap/core
 
-# 在当前目录下生成模板配置文件 skillsmap.json
-skillsmap init
+# 1. 自动扫描本地 SKILL.md 目录并构建双语索引
+skillsmap scan
 
-# 注册一个本地的技能文件夹 (自动创建符号链接)
-skillsmap register ./my-skills/git-helper
+# 2. 中英文检索本地技能（返回精简摘要与绝对路径）
+skillsmap find "cloudflare turnstile" --top 5
+skillsmap find "剪辑 视频 reels" --top 5
 
-# 也可以直接从 GitHub 仓库安装技能
-skillsmap install https://github.com/user/skill-git.git
+# 3. 离线统计本地真实技能使用频率与 0 使用吃灰清单
+skillsmap stats --top 25
 
-# 路由并匹配指令
-skillsmap route "help me rebase my git branch"
+# 4. 预览热/冷分层效果与 Meta-Skill 节省估算（默认仅预览不改文件）
+skillsmap sync
+# 确认后正式生效（自动备份原 skills.json，可用 --restore 一键还原）
+skillsmap sync --apply
 ```
 
 ```
@@ -140,6 +145,10 @@ skillsmap route "help me rebase my git branch"
 
 | 命令 | 描述 |
 |:---|:---|
+| `skillsmap scan [--dir <dirs...>] [--json]` | 扫描本地 `SKILL.md` 目录并自动构建中英双语索引 |
+| `skillsmap find "<query>" [--top N] [--cold-only]` | 面向 Agent 的极简双语检索，直接返回摘要与 `SKILL.md` 路径 |
+| `skillsmap stats [--days N] [--top N] [--json]` | 离线解析 Antigravity 与 Claude Code 日志，统计真实调用频率 |
+| `skillsmap sync [--apply \| --restore] [--top-hot N]` | 预览或应用热/冷分层白名单，并自动生成 `skillsmap` Meta-Skill |
 | `skillsmap init` | 生成包含 Schema 链接的模板配置文件 `skillsmap.json` |
 | `skillsmap install <git-url>` | 从 Git 仓库克隆并注册一个技能 |
 | `skillsmap register <path>` | 注册一个本地技能文件夹 (创建 symlink) |
@@ -296,6 +305,10 @@ SkillsMap/
 ├── packages/
 │   ├── core/                      # 发布的 NPM 包 (@skillsmap/core)
 │   │   ├── src/
+│   │   │   ├── scanner.ts         # 原生 SKILL.md 扫描与自动领域分类器
+│   │   │   ├── finder.ts          # 中英双语 Agent 优先检索引擎
+│   │   │   ├── stats.ts           # Antigravity / Claude Code 离线使用频率分析
+│   │   │   ├── sync.ts            # 热/冷白名单规划、Meta-Skill 生成与安全备份回滚
 │   │   │   ├── router.ts          # 4阶段路由评分引擎
 │   │   │   ├── installer.ts       # 本地与 Git 技能包管理器
 │   │   │   ├── registry.ts        # 全局注册表和 BM25 缓存管理器
@@ -305,7 +318,7 @@ SkillsMap/
 │   │   │   ├── demo-skills.ts     # 内置演示技能包配置
 │   │   │   └── cli.ts             # 命令行工具入口 (Commander.js)
 │   │   ├── skillsmap.schema.json  # 提供 IDE 配置自动补全的 JSON Schema
-│   │   └── tests/                 # 94 个单元测试、E2E 测试与性能测试用例
+│   │   └── tests/                 # 107 个单元测试、E2E 测试与性能测试用例
 │   └── dashboard/                 # 仪表盘前端工程 (Vite + React + TailwindCSS)
 ├── .github/workflows/ci.yml       # GitHub Actions 持续集成流程
 ├── eslint.config.js               # ESM 规范代码格式规范文件
