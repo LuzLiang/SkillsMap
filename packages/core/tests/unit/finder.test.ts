@@ -94,8 +94,8 @@ describe('Bilingual Tokenizer & Finder Unit Tests', () => {
 
     // Empty catalog, no-match query, tie-breaking, long description truncation, explicit bm25Index
     const noMatch = findSkills('nonexistent-xyz', []);
-    expect(formatFindResult(noMatch, 'text')).toBe(
-      'SkillsMap: 0 matches for "nonexistent-xyz" (0 indexed, 0ms).'
+    expect(formatFindResult(noMatch, 'text')).toMatch(
+      /^SkillsMap: 0 matches for "nonexistent-xyz" \(0 indexed, \d+ms\)\.$/
     );
 
     const longSkills: ScannedSkillNode[] = [
